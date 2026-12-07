@@ -1928,3 +1928,22 @@ manual invoice drops the job link and the deposit.
   booking's discount.
 - No migration.
 
+
+## 58. A fleet account can save extra invoice emails
+
+2026-12-08. Fleet invoices had to reach a second person, and the only way was to
+type a CC on every send.
+
+- **Fleet account (or business customer) profile → Also email invoices to**: up
+  to 10 addresses, also on the new fleet account form.
+- Every invoice send and every payment receipt copies them (as CC) beside the
+  main email. If the account has no main email, the first saved one is the "to".
+- **They are read at send time and never copied onto the invoice.** Removing an
+  address stops it on the next send or receipt, including for older invoices.
+  `invoices.cc_emails` still holds only what was typed for that one invoice.
+- Everyone listed gets the same fleet workspace link as the contact: all the
+  account's invoices, with the ability to pay.
+- "Issue & send portal link" still goes to the main contact only, because it is
+  how a link that reached the wrong person is shut off.
+- Email only. If the invoice template is switched to SMS, nobody is copied.
+- Migration 0036, one defaulted column.

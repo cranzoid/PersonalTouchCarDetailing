@@ -10,6 +10,7 @@ import { getSettings } from "@/lib/settings";
 import { summarizePayments, syncOverdueInvoices, tipBaseCents } from "@/lib/invoices";
 import { StatusBadge } from "@/components/admin";
 import { InvoiceActions } from "./invoice-actions";
+import { accountInvoiceEmails } from "@/lib/email";
 import { requirePageStaff } from "@/lib/auth/page";
 import { getRefundAvailability, getTerminalDeviceCode } from "@/lib/payments";
 
@@ -28,6 +29,7 @@ export default async function InvoiceDetailPage({ params }: { params: Promise<{ 
   if (!invoice) notFound();
 
   const [customer] = await db().select().from(schema.customers).where(eq(schema.customers.id, invoice.customerId)).limit(1);
+  const accountCc = customer ? accountInvoiceEmails(customer) : [];
   const vehicle = invoice.vehicleId
     ? (await db().select().from(schema.vehicles).where(eq(schema.vehicles.id, invoice.vehicleId)).limit(1))[0]
     : undefined;
@@ -300,7 +302,9 @@ export default async function InvoiceDetailPage({ params }: { params: Promise<{ 
 
       <InvoiceActions
         invoiceId={invoice.id}
-        initialCc={invoice.ccEmails}
+        initialCc={invoice.ccEmails.filter((address) => !accountCc.includes(address))}
+        accountCc={accountCc}
+        customerId={invoice.customerId}
         status={invoice.status}
         balanceCents={summary.balanceCents}
         untaxedBalanceCents={untaxedSummary.balanceCents}

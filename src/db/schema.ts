@@ -133,6 +133,12 @@ export const customers = pgTable(
     preferredContact: text("preferred_contact").notNull().default("email"), // email | sms | phone
     customerType: text("customer_type").notNull().default("individual"), // individual | business
     companyName: text("company_name"),
+    /**
+     * Extra addresses on a business account that get every invoice and receipt,
+     * beside `email`. Read at send time, never copied onto the invoice, so an
+     * address removed here stops receiving. Ignored for individuals.
+     */
+    invoiceCcEmails: text("invoice_cc_emails").array().notNull().default([]),
     tags: text("tags").array().notNull().default([]),
     notes: text("notes"),
     marketingConsent: boolean("marketing_consent").notNull().default(false),

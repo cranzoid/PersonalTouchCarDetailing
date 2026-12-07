@@ -2,6 +2,7 @@
 
 import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
+import { InvoiceEmailsField } from "@/components/invoice-emails-field";
 import { VEHICLE_CATEGORIES, VEHICLE_CATEGORY_LABELS } from "@/lib/types";
 import {
   addCustomerVehicleAction,
@@ -24,6 +25,7 @@ export function CustomerActionPanels({
     preferredContact: string;
     customerType: string;
     companyName: string | null;
+    invoiceCcEmails: string[];
     tags: string[];
     notes: string | null;
     marketingConsent: boolean;
@@ -32,6 +34,7 @@ export function CustomerActionPanels({
 }) {
   const customerId = customer.id;
   const router = useRouter();
+  const [customerType, setCustomerType] = useState(customer.customerType);
   const [vehicleBusy, setVehicleBusy] = useState(false);
   const [vehicleMessage, setVehicleMessage] = useState<string | null>(null);
   const [portalBusy, setPortalBusy] = useState(false);
@@ -60,6 +63,7 @@ export function CustomerActionPanels({
       preferredContact: form.get("preferredContact"),
       customerType: form.get("customerType"),
       companyName: form.get("companyName"),
+      invoiceCcEmails: form.getAll("invoiceCcEmails"),
       tags: String(form.get("tags") ?? "").split(",").map((tag) => tag.trim()).filter(Boolean),
       notes: form.get("notes"),
       marketingConsent: form.get("marketingConsent") === "on",
@@ -139,7 +143,7 @@ export function CustomerActionPanels({
             </select>
           </label>
           <label className="text-xs text-ink-400">Customer type
-            <select name="customerType" defaultValue={customer.customerType} className={`${inputClass} mt-1 w-full`}>
+            <select name="customerType" value={customerType} onChange={(event) => setCustomerType(event.target.value)} className={`${inputClass} mt-1 w-full`}>
               <option value="individual">Individual</option><option value="business">Business / fleet</option>
             </select>
           </label>
@@ -149,6 +153,10 @@ export function CustomerActionPanels({
           <label className="text-xs text-ink-400">Tags (comma-separated)
             <input name="tags" defaultValue={customer.tags.join(", ")} className={`${inputClass} mt-1 w-full`} />
           </label>
+          {customerType === "business" && (
+            // Keyed on the saved list so the boxes show what was actually stored.
+            <InvoiceEmailsField key={customer.invoiceCcEmails.join(",")} initial={customer.invoiceCcEmails} className="sm:col-span-2" />
+          )}
           <label className="text-xs text-ink-400 sm:col-span-2">Internal notes
             <textarea name="notes" rows={3} defaultValue={customer.notes ?? ""} className={`${inputClass} mt-1 w-full`} />
           </label>

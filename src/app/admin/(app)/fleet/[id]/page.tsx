@@ -88,6 +88,10 @@ export default async function FleetDetailPage({ params }: { params: Promise<{ id
       <h1 className="text-2xl font-bold text-white">{customer.companyName ?? `${customer.firstName} ${customer.lastName}`}</h1>
       <p className="mt-1 text-sm text-ink-300">Contact: {customer.firstName} {customer.lastName} · {customer.email ?? customer.phone ?? "No contact method"}</p>
 
+      {customer.invoiceCcEmails.length > 0 && (
+        <p className="mt-1 break-words text-sm text-ink-300">Invoices also go to: {customer.invoiceCcEmails.join(", ")}</p>
+      )}
+
       <div className="mt-6 grid gap-4 sm:grid-cols-4">
         <Metric label="Vehicles" value={String(vehicles.length)} />
         <Metric label="Jobs" value={String(jobs.length)} />
@@ -104,6 +108,7 @@ export default async function FleetDetailPage({ params }: { params: Promise<{ id
         preferredContact: customer.preferredContact,
         customerType: customer.customerType,
         companyName: customer.companyName,
+        invoiceCcEmails: customer.invoiceCcEmails,
         tags: customer.tags,
         notes: customer.notes,
         marketingConsent: customer.marketingConsent,

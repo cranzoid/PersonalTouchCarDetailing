@@ -10,7 +10,7 @@ import { audit } from "@/lib/audit";
 import { getSettings } from "@/lib/settings";
 import { isMaintenanceReminderDue } from "@/lib/scheduling";
 import { sendMessageTemplate } from "@/lib/messaging";
-import { parseCcList } from "@/lib/email";
+import { accountInvoiceEmails, invoiceEmailRecipients, normalizeEmail, parseCcList } from "@/lib/email";
 import { formatCents, percentCents } from "@/lib/money";
 import {
   buildConsolidatedInvoiceLines,
@@ -575,15 +575,25 @@ export async function sendInvoiceAction(
     const settings = await getSettings();
 
     // The customer is loaded again after the transaction for the send itself;
-    // this early read exists only so a CC equal to the primary address can be
-    // dropped before anything is written.
+    // this early read exists only so a CC equal to the primary address, or one
+    // already saved on the account, can be dropped before anything is written.
     const [ccCustomer] = await db()
-      .select({ email: schema.customers.email })
+      .select({
+        email: schema.customers.email,
+        customerType: schema.customers.customerType,
+        invoiceCcEmails: schema.customers.invoiceCcEmails,
+      })
       .from(schema.invoices)
       .innerJoin(schema.customers, eq(schema.customers.id, schema.invoices.customerId))
       .where(eq(schema.invoices.id, invoiceId))
       .limit(1);
-    const ccParsed = parseCcList(parsed.data.cc ?? [], ccCustomer?.email);
+    const accountCc = ccCustomer ? accountInvoiceEmails(ccCustomer) : [];
+    // `cc` is only what was typed for this invoice. Saved addresses stay on the
+    // account, so removing one there stops it on the next send and receipt.
+    const ccParsed = parseCcList(
+      (parsed.data.cc ?? []).filter((entry) => !accountCc.includes(normalizeEmail(entry))),
+      ccCustomer?.email,
+    );
     if (!ccParsed.ok) return { ok: false, error: ccParsed.error };
     const cc = ccParsed.cc;
 
@@ -636,7 +646,7 @@ export async function sendInvoiceAction(
         entityType: "invoice",
         entityId: invoiceId,
         before: { status: invoice.status, cc: invoice.ccEmails },
-        after: { status: invoice.status === "draft" ? "sent" : invoice.status, cc },
+        after: { status: invoice.status === "draft" ? "sent" : invoice.status, cc, accountCc },
       });
       return { ok: true, token, workspace, invoice };
     });
@@ -648,13 +658,14 @@ export async function sendInvoiceAction(
     const customer = (
       await db().select().from(schema.customers).where(eq(schema.customers.id, result.invoice.customerId)).limit(1)
     )[0];
-    const message = customer
+    const recipients = customer ? invoiceEmailRecipients(customer, cc) : null;
+    const message = customer && recipients
       ? await sendMessageTemplate({
           templateKey: "invoice_sent",
-          recipient: customer,
+          recipient: { email: recipients.to, phone: customer.phone },
           customerId: customer.id,
           kind: "invoice",
-          cc,
+          cc: recipients.cc,
           variables: {
             businessName: settings.businessName,
             firstName: customer.firstName,
@@ -672,7 +683,11 @@ export async function sendInvoiceAction(
     const delivery = message?.sent ? (message.channel ?? null) : null;
     // CC only rides on email. Saying so is better than a panel that claims a
     // copy went out when the owner has switched the template to SMS.
-    return { ok: true, link, delivery, cc: delivery === "email" ? cc : [] };
+    const primaryKey = normalizeEmail(customer?.email ?? "");
+    const copied = [recipients?.to, ...(recipients?.cc ?? [])].filter(
+      (address): address is string => Boolean(address) && normalizeEmail(address!) !== primaryKey,
+    );
+    return { ok: true, link, delivery, cc: delivery === "email" ? copied : [] };
   } catch (err) {
     if (err instanceof AuthError) return { ok: false, error: err.message };
     console.error("sendInvoiceAction failed", err);

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { formatCents } from "@/lib/money";
 import { PAYMENT_METHOD_TAXABLE, TIP_PRESET_BP, type ManualPaymentMethod } from "@/lib/types";
@@ -37,6 +38,8 @@ function newIdempotencyKey(kind: "payment" | "refund"): string {
 export function InvoiceActions({
   invoiceId,
   initialCc,
+  accountCc,
+  customerId,
   status,
   balanceCents,
   untaxedBalanceCents,
@@ -63,6 +66,9 @@ export function InvoiceActions({
    * on a re-send would quietly drop the bookkeeper off the eventual receipt.
    */
   initialCc: string[];
+  /** Saved on the fleet account. Every send copies these without being asked. */
+  accountCc: string[];
+  customerId: string;
   status: string;
   balanceCents: number;
   /**
@@ -320,6 +326,14 @@ export function InvoiceActions({
           <p className="mt-2 text-xs text-ink-500">
             Generates a secure link where the customer can view the invoice and pay online.
           </p>
+          {accountCc.length > 0 && (
+            <p className="mt-2 break-words text-xs text-ink-300">
+              Also emailed to {accountCc.join(", ")}, saved on this fleet account.{" "}
+              <Link href={`/admin/fleet/${customerId}`} className="text-accent-400 hover:underline">
+                Change
+              </Link>
+            </p>
+          )}
           {!showCc ? (
             <button
               type="button"
@@ -365,7 +379,7 @@ export function InvoiceActions({
               {ccSent.length > 0 && (
                 <p className="mt-1 text-emerald-300">Copied to {ccSent.join(", ")}.</p>
               )}
-              {delivery === "sms" && ccInput.trim().length > 0 && (
+              {delivery === "sms" && (ccInput.trim().length > 0 || accountCc.length > 0) && (
                 <p className="mt-1 text-amber-300">
                   The invoice template is set to SMS, so no CC was sent.
                 </p>

@@ -76,6 +76,7 @@ export default async function CustomerDetailPage({ params }: { params: Promise<{
         preferredContact: customer.preferredContact,
         customerType: customer.customerType,
         companyName: customer.companyName,
+        invoiceCcEmails: customer.invoiceCcEmails,
         tags: customer.tags,
         notes: customer.notes,
         marketingConsent: customer.marketingConsent,

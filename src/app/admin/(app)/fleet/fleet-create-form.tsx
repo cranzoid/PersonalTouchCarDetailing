@@ -2,6 +2,7 @@
 
 import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
+import { InvoiceEmailsField } from "@/components/invoice-emails-field";
 import { createFleetCustomerAction } from "../customers/actions";
 
 const inputClass = "rounded-lg border border-ink-700 bg-ink-900 px-3 py-2 text-sm text-white placeholder:text-ink-600";
@@ -23,6 +24,7 @@ export function FleetCreateForm() {
       email: form.get("email"),
       phone: form.get("phone"),
       preferredContact: form.get("preferredContact"),
+      invoiceCcEmails: form.getAll("invoiceCcEmails"),
     });
     setBusy(false);
     if (!result.ok) return setError(result.error);
@@ -42,6 +44,7 @@ export function FleetCreateForm() {
         <option value="sms">SMS preferred</option>
         <option value="phone">Phone preferred</option>
       </select>
+      <InvoiceEmailsField className="sm:col-span-2 lg:col-span-3" />
       <button disabled={busy} className="rounded-lg bg-accent-400 px-4 py-2 text-sm font-semibold text-ink-950 disabled:opacity-50">
         {busy ? "Creating…" : "Create fleet account"}
       </button>

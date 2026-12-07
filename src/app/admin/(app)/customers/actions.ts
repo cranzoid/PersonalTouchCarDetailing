@@ -7,6 +7,7 @@ import { db, schema } from "@/db";
 import { audit } from "@/lib/audit";
 import { AuthError, requireStaff } from "@/lib/auth/session";
 import { newId } from "@/lib/id";
+import { MAX_ACCOUNT_INVOICE_EMAILS, parseCcList } from "@/lib/email";
 import { normalizePhone } from "@/lib/phone";
 import { sendMessageTemplate } from "@/lib/messaging";
 import { createCustomerPortalToken } from "@/lib/portal";
@@ -20,6 +21,8 @@ export type CustomerActionResult<T = object> =
 
 const optionalEmail = z.string().trim().email().max(200).optional().or(z.literal("").transform(() => undefined));
 const optionalText = (max: number) => z.string().trim().max(max).optional().or(z.literal("").transform(() => undefined));
+/** Shape and limit are checked by parseCcList, which can name the bad address. */
+const invoiceEmailInput = z.array(z.string().max(200)).max(50).optional();
 
 /**
  * Contact rules shared by every customer-creating path: we must be able to
@@ -153,11 +156,14 @@ export async function createFleetCustomerAction(
       email: optionalEmail,
       phone: optionalText(30),
       preferredContact: z.enum(["email", "sms", "phone"]).default("email"),
+      invoiceCcEmails: invoiceEmailInput,
     }).safeParse(raw);
     if (!parsed.success) return { ok: false, error: "Please check the company and contact details" };
     const input = parsed.data;
     const contactError = validateContact(input);
     if (contactError) return { ok: false, error: contactError };
+    const invoiceEmails = parseCcList(input.invoiceCcEmails ?? [], input.email, MAX_ACCOUNT_INVOICE_EMAILS);
+    if (!invoiceEmails.ok) return { ok: false, error: invoiceEmails.error };
 
     const customerId = newId("cus");
     await db().transaction(async (tx) => {
@@ -171,6 +177,7 @@ export async function createFleetCustomerAction(
         preferredContact: input.preferredContact,
         customerType: "business",
         companyName: input.companyName,
+        invoiceCcEmails: invoiceEmails.cc,
         tags: ["fleet"],
       });
       await audit(tx, {
@@ -179,7 +186,11 @@ export async function createFleetCustomerAction(
         action: "fleet_customer.created",
         entityType: "customer",
         entityId: customerId,
-        after: { companyName: input.companyName, preferredContact: input.preferredContact },
+        after: {
+          companyName: input.companyName,
+          preferredContact: input.preferredContact,
+          invoiceCcEmails: invoiceEmails.cc,
+        },
       });
     });
     revalidatePath("/admin/customers");
@@ -476,6 +487,8 @@ export async function updateCustomerAction(raw: unknown): Promise<CustomerAction
       preferredContact: z.enum(["email", "sms", "phone"]),
       customerType: z.enum(["individual", "business"]),
       companyName: optionalText(160),
+      // Left out means "keep what is saved"; an empty list clears it.
+      invoiceCcEmails: invoiceEmailInput,
       tags: z.array(z.string().trim().min(1).max(40)).max(20),
       notes: optionalText(4000),
       marketingConsent: z.boolean(),
@@ -486,6 +499,10 @@ export async function updateCustomerAction(raw: unknown): Promise<CustomerAction
     if (input.preferredContact === "email" && !input.email) return { ok: false, error: "Preferred email requires an email address" };
     if (input.preferredContact !== "email" && !input.phone) return { ok: false, error: "Preferred phone contact requires a phone number" };
     if (input.customerType === "business" && !input.companyName) return { ok: false, error: "Business customers need a company name" };
+    const invoiceEmails = input.invoiceCcEmails
+      ? parseCcList(input.invoiceCcEmails, input.email, MAX_ACCOUNT_INVOICE_EMAILS)
+      : null;
+    if (invoiceEmails && !invoiceEmails.ok) return { ok: false, error: invoiceEmails.error };
 
     const result = await db().transaction(async (tx): Promise<CustomerActionResult> => {
       const [customer] = await tx.select().from(schema.customers)
@@ -499,6 +516,8 @@ export async function updateCustomerAction(raw: unknown): Promise<CustomerAction
         preferredContact: input.preferredContact,
         customerType: input.customerType,
         companyName: input.customerType === "business" ? input.companyName ?? null : null,
+        invoiceCcEmails:
+          input.customerType === "business" ? invoiceEmails?.cc ?? customer.invoiceCcEmails : [],
         tags: [...new Set(input.tags.map((tag) => tag.toLowerCase()))],
         notes: input.notes ?? null,
         marketingConsent: input.marketingConsent,
@@ -528,6 +547,7 @@ export async function updateCustomerAction(raw: unknown): Promise<CustomerAction
           preferredContact: customer.preferredContact,
           customerType: customer.customerType,
           companyName: customer.companyName,
+          invoiceCcEmails: customer.invoiceCcEmails,
           tags: customer.tags,
           notes: customer.notes,
           marketingConsent: customer.marketingConsent,
@@ -577,6 +597,7 @@ export async function anonymizeCustomerAction(raw: unknown): Promise<CustomerAct
         phoneNormalized: null,
         preferredContact: "email",
         companyName: null,
+        invoiceCcEmails: [],
         tags: [],
         notes: null,
         marketingConsent: false,
