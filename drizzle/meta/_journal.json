@@ -260,6 +260,13 @@
       "when": 1789242004325,
       "tag": "0036_fleet_invoice_emails",
       "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1789245604325,
+      "tag": "0037_fix_auto_card_terminal",
+      "breakpoints": true
     }
   ]
 }
