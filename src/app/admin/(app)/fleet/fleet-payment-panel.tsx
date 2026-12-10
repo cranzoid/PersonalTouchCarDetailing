@@ -56,6 +56,8 @@ export function FleetPaymentPanel({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);
+  const [downloading, setDownloading] = useState(false);
+  const [downloadError, setDownloadError] = useState<string | null>(null);
 
   const methodTaxable = PAYMENT_METHOD_TAXABLE[method];
   // Mirrors resolvePaymentTax: an invoice part-paid one way cannot take the
@@ -88,6 +90,31 @@ export function FleetPaymentPanel({
   function selectWhere(predicate: (row: (typeof rows)[number]) => boolean) {
     setDone(null);
     setSelected(new Set(payable.filter(predicate).map((row) => row.id)));
+  }
+
+  async function download() {
+    setDownloading(true);
+    setDownloadError(null);
+    try {
+      const res = await fetch("/api/invoices/download", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ invoiceIds: chosen.map((row) => row.id) }),
+      });
+      if (!res.ok) throw new Error(`Download failed (${res.status})`);
+      const url = URL.createObjectURL(await res.blob());
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = res.headers.get("Content-Disposition")?.match(/filename="([^"]+)"/)?.[1] ?? "invoices.zip";
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      // Revoking at once cancels the save in some browsers.
+      setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    } catch {
+      setDownloadError("Could not download the invoices — refresh the page and try again.");
+    }
+    setDownloading(false);
   }
 
   async function submit() {
@@ -201,14 +228,25 @@ export function FleetPaymentPanel({
           </div>
 
           {error && <p className="mt-3 text-sm text-red-300">{error}</p>}
-          <button
-            type="button"
-            onClick={submit}
-            disabled={busy || chosen.length === 0}
-            className="mt-4 rounded-lg bg-accent-400 px-4 py-2 text-sm font-semibold text-ink-950 disabled:opacity-50"
-          >
-            {busy ? "Recording…" : chosen.length === 0 ? "Mark paid" : `Mark ${chosen.length} invoice${chosen.length === 1 ? "" : "s"} paid`}
-          </button>
+          {downloadError && <p className="mt-3 text-sm text-red-300">{downloadError}</p>}
+          <div className="mt-4 flex flex-wrap gap-3">
+            <button
+              type="button"
+              onClick={submit}
+              disabled={busy || chosen.length === 0}
+              className="rounded-lg bg-accent-400 px-4 py-2 text-sm font-semibold text-ink-950 disabled:opacity-50"
+            >
+              {busy ? "Recording…" : chosen.length === 0 ? "Mark paid" : `Mark ${chosen.length} invoice${chosen.length === 1 ? "" : "s"} paid`}
+            </button>
+            <button
+              type="button"
+              onClick={download}
+              disabled={downloading || chosen.length === 0}
+              className="rounded-lg border border-ink-700 px-4 py-2 text-sm font-semibold text-ink-200 hover:border-accent-500/60 disabled:opacity-50"
+            >
+              {downloading ? "Preparing…" : chosen.length === 0 ? "Download all" : `Download all (${chosen.length})`}
+            </button>
+          </div>
         </>
       )}
     </section>

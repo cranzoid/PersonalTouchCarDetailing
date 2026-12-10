@@ -1947,3 +1947,17 @@ type a CC on every send.
   how a link that reached the wrong person is shut off.
 - Email only. If the invoice template is switched to SMS, nobody is copied.
 - Migration 0036, one defaulted column.
+
+
+## 59. Fleet invoices can be downloaded together
+
+2026-12-10. The fleet account's tick list could only mark invoices paid.
+
+- **Download all** beside "Mark paid" saves the ticked invoices as one ZIP, one
+  PDF each, the same PDF the single-invoice download gives.
+- It uses the same ticks, so it lists unpaid invoices only. Download before
+  marking them paid, as paid invoices leave the list.
+- Same permission as the single PDF (`record_payments`). Up to 200 at a time,
+  and an unknown id fails the whole download so a ZIP is never short a bill.
+- The ZIP writer is ours (`src/lib/zip.ts`, stored entries), so no new
+  dependency. No migration.
