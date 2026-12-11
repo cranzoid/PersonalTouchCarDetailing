@@ -24,6 +24,9 @@ describe("PAYMENT_METHOD_TAXABLE", () => {
       helcim_terminal: true,
       stripe: true,
       cheque: true,
+      // Owner decision 2026-12-11: a gift card is sold untaxed and HST is
+      // charged when it is spent, exactly like paying by card.
+      gift_card: true,
     });
   });
 

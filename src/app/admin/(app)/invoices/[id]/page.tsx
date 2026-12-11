@@ -13,6 +13,7 @@ import { InvoiceActions } from "./invoice-actions";
 import { accountInvoiceEmails } from "@/lib/email";
 import { requirePageStaff } from "@/lib/auth/page";
 import { getRefundAvailability, getTerminalDeviceCode } from "@/lib/payments";
+import { isMembershipInvoice } from "@/lib/gift-cards/ledger";
 
 export const dynamic = "force-dynamic";
 
@@ -61,6 +62,8 @@ export default async function InvoiceDetailPage({ params }: { params: Promise<{ 
     ? summary
     : summarizePayments(invoice.totalCents - invoice.taxCents, invoice.depositAppliedCents, payments);
   const refundAvailability = getRefundAvailability(payments, invoice.depositAppliedCents);
+  // Membership charges can't be paid by gift card, so the box is not offered.
+  const giftCardAccepted = !(await isMembershipInvoice(db(), invoice.id));
   const terminalDeviceCode = await getTerminalDeviceCode().catch(() => null);
 
   // Deposit taken against the originating appointment that this invoice's total
@@ -255,6 +258,11 @@ export default async function InvoiceDetailPage({ params }: { params: Promise<{ 
                     {p.providerRef && (MANUAL_PAYMENT_METHODS as readonly string[]).includes(p.provider) && (
                       <span className="block text-xs text-ink-500">Ref. {p.providerRef}</span>
                     )}
+                    {p.giftCardId && p.provider === "gift_card" && (
+                      <Link href={`/admin/gift-cards/${p.giftCardId}`} className="block text-xs text-accent-300 hover:underline">
+                        Card ••••-{p.providerRef}
+                      </Link>
+                    )}
                   </td>
                   <td className="px-4 py-3 capitalize text-ink-300">{p.kind}</td>
                   <td className="px-4 py-3"><StatusBadge status={p.status} /></td>
@@ -313,6 +321,8 @@ export default async function InvoiceDetailPage({ params }: { params: Promise<{ 
         netPaidCents={summary.netPaidCents}
         cardRefundableCents={refundAvailability.cardRefundableCents}
         manualRefundableCents={refundAvailability.manualRefundableCents}
+        giftCardRefundableCents={refundAvailability.giftCardRefundableCents}
+        giftCardAccepted={giftCardAccepted}
         terminalReady={Boolean(terminalDeviceCode)}
         taxExempt={invoice.taxExempt}
         taxLabel={invoice.taxLabel}

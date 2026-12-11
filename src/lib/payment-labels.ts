@@ -12,4 +12,5 @@ export const PAYMENT_PROVIDER_LABELS: Record<string, string> = {
   cheque: "Cheque",
   etransfer: "E-transfer",
   card_terminal: "Card terminal",
+  gift_card: "Gift card",
 };

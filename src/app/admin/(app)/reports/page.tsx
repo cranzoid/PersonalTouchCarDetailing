@@ -776,6 +776,39 @@ export default async function ReportsPage({
       </section>
 
       <section
+        aria-labelledby="gift-cards-heading"
+        className="mt-6 rounded-[1.75rem] border border-[#DCE4EC] bg-white p-5 shadow-[0_8px_24px_rgba(11,42,74,0.04)] sm:p-6"
+      >
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <h2 id="gift-cards-heading" className="text-lg font-semibold text-white">
+            Gift cards
+          </h2>
+          <Link href="/admin/gift-cards" className="text-xs text-accent-300 hover:underline">All gift cards →</Link>
+        </div>
+        <div className="mt-3 grid gap-4 sm:grid-cols-3">
+          <div className="rounded-2xl border border-ink-700 p-4">
+            <p className="text-xs uppercase tracking-wider text-ink-400">Sold</p>
+            <p className="mt-1 text-xl font-semibold text-white">{formatCents(report.giftCards.soldCents, report.currency)}</p>
+            <p className="mt-0.5 text-xs text-ink-500">{report.giftCards.soldCount} card{report.giftCards.soldCount === 1 ? "" : "s"} in this period</p>
+          </div>
+          <div className="rounded-2xl border border-ink-700 p-4">
+            <p className="text-xs uppercase tracking-wider text-ink-400">Spent on invoices</p>
+            <p className="mt-1 text-xl font-semibold text-white">{formatCents(report.giftCards.redeemedCents, report.currency)}</p>
+            <p className="mt-0.5 text-xs text-ink-500">In this period</p>
+          </div>
+          <div className="rounded-2xl border border-ink-700 p-4">
+            <p className="text-xs uppercase tracking-wider text-ink-400">Outstanding today</p>
+            <p className="mt-1 text-xl font-semibold text-white">{formatCents(report.giftCards.outstandingCents, report.currency)}</p>
+            <p className="mt-0.5 text-xs text-ink-500">Still to be spent on {report.giftCards.activeCount} card{report.giftCards.activeCount === 1 ? "" : "s"}</p>
+          </div>
+        </div>
+        <p className="mt-3 text-xs text-ink-400">
+          Money paid for a gift card is in cash received (as card payments) but is not a sale: it becomes a sale, with its{" "}
+          tax, on the invoice the card is spent on. Spending a card is not counted as money received again.
+        </p>
+      </section>
+
+      <section
         aria-labelledby="revenue-heading"
         className="mt-6 rounded-[1.75rem] border border-[#DCE4EC] bg-[#F8FAFC] p-5 shadow-[0_8px_24px_rgba(11,42,74,0.04)] sm:p-6"
       >

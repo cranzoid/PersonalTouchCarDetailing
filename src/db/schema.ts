@@ -8,6 +8,7 @@ import {
   jsonb,
   index,
   uniqueIndex,
+  type AnyPgColumn,
 } from "drizzle-orm/pg-core";
 
 /**
@@ -1153,6 +1154,14 @@ export const payments = pgTable(
      * runs from each payment to its checkout, not the other way round.
      */
     checkoutId: text("checkout_id").references(() => paymentCheckouts.id),
+    /**
+     * The gift card this row belongs to. Two very different rows carry it:
+     * - provider "helcim" with no invoice: the money paid to BUY the card;
+     * - provider "gift_card" on an invoice: the card being SPENT (or, as a
+     *   refund, credited back). No new money moves on these, so every
+     *   cash-received total leaves provider "gift_card" out.
+     */
+    giftCardId: text("gift_card_id").references((): AnyPgColumn => giftCards.id),
     /** Client- or system-supplied key; unique constraint makes retries no-ops. */
     idempotencyKey: text("idempotency_key").notNull().unique(),
     kind: text("kind").notNull(), // deposit | payment | refund
@@ -1167,6 +1176,7 @@ export const payments = pgTable(
   (t) => [
     index("payments_invoice_idx").on(t.invoiceId),
     index("payments_checkout_idx").on(t.checkoutId),
+    index("payments_gift_card_idx").on(t.giftCardId),
   ],
 );
 
@@ -1694,6 +1704,8 @@ export type CheckoutSubject = {
   /** Upgrade target, applied once the difference is paid. */
   toPlanId?: string;
   passId?: string;
+  /** A gift card being bought; activated when this checkout is paid. */
+  giftCardId?: string;
 };
 
 /**
@@ -1984,6 +1996,89 @@ export const winterPassRedemptions = pgTable(
       .on(t.passId, t.washNumber)
       .where(sql`${t.voidedAt} is null`),
     index("winter_pass_redemptions_appointment_idx").on(t.appointmentId),
+  ],
+);
+
+/* ------------------------------------------------------------------ */
+/* Gift cards                                                          */
+/* ------------------------------------------------------------------ */
+
+/**
+ * A digital gift card: a dollar balance bought online and emailed to someone.
+ *
+ * Deliberately NOT an invoice. Selling a gift card is not a taxable supply
+ * and not a sale — the money is held for the holder until it is spent — so
+ * the card carries no tax and never reaches net sales. Tax and sales happen on
+ * the invoice the card later pays, where "gift_card" is one more payment
+ * method (DECISIONS #60).
+ *
+ * `balanceCents` is a cache of the ledger in `gift_card_entries`, written only
+ * under a row lock on this card, so two tills can never spend the same dollars.
+ * The code is stored as typed by nobody: normalized (upper case, no dashes).
+ */
+export const giftCards = pgTable(
+  "gift_cards",
+  {
+    id: id(),
+    code: text("code").notNull().unique(),
+    status: text("status").notNull().default("pending_payment"), // pending_payment | active | void
+    initialCents: integer("initial_cents").notNull(),
+    balanceCents: integer("balance_cents").notNull().default(0),
+    currency: text("currency").notNull().default("CAD"),
+    purchaserCustomerId: text("purchaser_customer_id")
+      .notNull()
+      .references(() => customers.id),
+    purchaserName: text("purchaser_name").notNull(),
+    purchaserEmail: text("purchaser_email").notNull(),
+    recipientName: text("recipient_name").notNull(),
+    /** Null when the buyer is keeping the card to give in person. */
+    recipientEmail: text("recipient_email"),
+    message: text("message"),
+    /** When the card is emailed to the recipient. Never before it is paid. */
+    deliverAt: timestamp("deliver_at", { withTimezone: true }).notNull(),
+    deliveredAt: timestamp("delivered_at", { withTimezone: true }),
+    deliveryAttempts: integer("delivery_attempts").notNull().default(0),
+    checkoutId: text("checkout_id").references((): AnyPgColumn => paymentCheckouts.id),
+    termsVersion: text("terms_version").notNull().default(""),
+    activatedAt: timestamp("activated_at", { withTimezone: true }),
+    voidedAt: timestamp("voided_at", { withTimezone: true }),
+    voidReason: text("void_reason"),
+    voidedByStaffId: text("voided_by_staff_id").references(() => staffUsers.id),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    index("gift_cards_purchaser_idx").on(t.purchaserCustomerId),
+    index("gift_cards_delivery_idx").on(t.status, t.deliverAt),
+    index("gift_cards_purchaser_email_idx").on(t.purchaserEmail, t.createdAt),
+  ],
+);
+
+/**
+ * Every movement of a gift card's balance, signed: + issue, − redeem,
+ * + refund (an invoice refunded back onto the card), ± adjust, − void.
+ * A redemption or refund points at the payment row it mirrors, and that link
+ * is unique, so one payment can never move a balance twice.
+ */
+export const giftCardEntries = pgTable(
+  "gift_card_entries",
+  {
+    id: id(),
+    giftCardId: text("gift_card_id")
+      .notNull()
+      .references(() => giftCards.id),
+    kind: text("kind").notNull(), // issue | redeem | refund | adjust | void
+    amountCents: integer("amount_cents").notNull(),
+    balanceAfterCents: integer("balance_after_cents").notNull(),
+    invoiceId: text("invoice_id").references(() => invoices.id),
+    paymentId: text("payment_id").references(() => payments.id),
+    staffId: text("staff_id").references(() => staffUsers.id),
+    note: text("note"),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index("gift_card_entries_card_idx").on(t.giftCardId, t.createdAt),
+    uniqueIndex("gift_card_entries_payment_uq").on(t.paymentId).where(sql`${t.paymentId} is not null`),
   ],
 );
 

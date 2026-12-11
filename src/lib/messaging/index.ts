@@ -38,7 +38,9 @@ export type OutboundMessage = {
     /** Membership and Winter Pass service messages: welcome, billing, plan changes. */
     | "membership"
     /** A one-time code to sign in to the customer account. Never marketing. */
-    | "sign_in_code";
+    | "sign_in_code"
+    /** A gift card, its purchase receipt, or a resend. Service mail, never marketing. */
+    | "gift_card";
   to: string;
   /**
    * Extra addresses copied on the message. Email only — SMS has no CC, and

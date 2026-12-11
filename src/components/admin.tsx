@@ -23,7 +23,8 @@ export type AdminNavIcon =
   | "settings"
   | "ticket"
   | "claims"
-  | "pause";
+  | "pause"
+  | "gift";
 
 export type AdminNavItem = {
   href: string;
@@ -217,6 +218,8 @@ function AdminIcon({ name }: { name: AdminNavIcon }) {
   switch (name) {
     case "dashboard":
       return <svg {...common}><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>;
+    case "gift":
+      return <svg {...common}><rect x="3" y="8" width="18" height="13" rx="2"/><path d="M12 8v13M3 12h18"/><path d="M12 8c-1.5-3-5-4-5.5-2S9 8 12 8Zm0 0c1.5-3 5-4 5.5-2S15 8 12 8Z"/></svg>;
     case "pause":
       return <svg {...common}><circle cx="12" cy="12" r="9"/><path d="M10 9v6M14 9v6"/></svg>;
     case "calendar":

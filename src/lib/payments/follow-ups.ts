@@ -2,6 +2,7 @@ import { eq } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { sendAppointmentDepositConfirmation } from "@/lib/appointment-deposits";
 import { sendInvoiceReceipt } from "@/lib/invoices";
+import { sendGiftCardPurchaseFollowUps } from "@/lib/gift-cards/notify";
 import {
   sendMembershipCardUpdated,
   sendMembershipWelcome,
@@ -63,6 +64,11 @@ export async function sendCheckoutFollowUps(checkoutId: string): Promise<void> {
     case "membership_signup":
       if (checkout.subject.membershipId) {
         await attempt("membership welcome", () => sendMembershipWelcome(checkout.subject.membershipId!));
+      }
+      break;
+    case "gift_card":
+      if (checkout.subject.giftCardId) {
+        await attempt("gift card", () => sendGiftCardPurchaseFollowUps(checkout.subject.giftCardId!));
       }
       break;
     case "card_update":

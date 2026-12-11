@@ -1961,3 +1961,39 @@ type a CC on every send.
   and an unknown id fails the whole download so a ZIP is never short a bill.
 - The ZIP writer is ours (`src/lib/zip.ts`, stored entries), so no new
   dependency. No migration.
+
+
+## 60. Gift cards: sold online, spent like a card
+
+2026-12-11. The shop can take online payments, so customers can now buy digital
+gift cards at `/gift-cards` and check a balance at `/gift-cards/balance`.
+
+- **A gift card is not an invoice and not a sale.** Selling one creates a
+  `gift_cards` row (a liability) paid through a Helcim checkout of kind
+  `gift_card`. Net sales, HST and cash-received totals in Reports leave it out;
+  Reports has its own Gift cards section (sold, spent, outstanding).
+- **No tax at sale, HST when spent.** A $100 card costs $100 and the page,
+  receipt and email say "$100 gift card" with no tax wording (owner, 2026-12-11).
+  Spending it is a `payments` row with provider `gift_card`, and
+  `PAYMENT_METHOD_TAXABLE.gift_card` is true, so the invoice keeps HST like a
+  card payment. An invoice already settled tax-free by cash or e-transfer
+  refuses a gift card (the #18 first-payment rule).
+- **Digital only.** Presets $50/$100/$150/$250, any whole-dollar amount
+  $25–$1,000, and at most $2,000 bought per email in 24 hours. Delivery is now
+  or 8am on a chosen date, sent by the hourly cron; up to 5 attempts.
+- **Never expires, no fees** (Ontario CPA). Any service; not membership charges
+  (a membership invoice refuses it). Booking deposits cannot be paid by gift
+  card: it goes on the final invoice.
+- **No cash refunds.** A refund of an invoice paid by gift card can go back onto
+  that card ("Back onto the gift card"); the card itself is never refunded.
+- **Codes are stored in plain text**, 16 characters, shown as XXXX-XXXX-XXXX-XXXX.
+  Every email body is already kept in `communications`, so hashing would not
+  protect it, and plain codes let staff resend. Viewing a code in Admin is
+  audited (`gift_card.code_viewed`).
+- The balance lives on the card, changed only under a row lock, with a signed
+  `gift_card_entries` ledger (issue, redeem, refund, adjust, void) beside it.
+- Customers can spend a card on the invoice payment page; staff apply one from
+  the invoice. Lookup and apply need `record_payments`; adjust, void and the
+  settings (Admin → Gift cards → Settings, including closing sales) need
+  `manage_gift_cards` (owner, manager).
+- Migration 0038, additive: two new tables and `payments.gift_card_id`.

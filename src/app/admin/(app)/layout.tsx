@@ -48,6 +48,7 @@ const NAV_SECTIONS: { label: string; items: NavItem[] }[] = [
       { href: "/admin/fleet", label: "Fleet accounts", permission: "manage_customers", icon: "fleet" },
       { href: "/admin/memberships", label: "Memberships", permission: "manage_memberships", icon: "claims" },
       { href: "/admin/invoices", label: "Invoices", permission: "record_payments", icon: "invoice" },
+      { href: "/admin/gift-cards", label: "Gift cards", permission: "record_payments", icon: "gift" },
       { href: "/admin/expenses", label: "Expenses", permission: "manage_expenses", icon: "expenses" },
       { href: "/admin/timesheets", label: "Hours", permission: "manage_timesheets", icon: "calendar" },
       { href: "/admin/reports", label: "Reports", permission: "view_financial_reports", icon: "reports" },

@@ -65,7 +65,9 @@ export type IdPrefix =
   | "wpa" // Winter Pass
   | "wpr" // Winter Pass wash redemption
   | "lgc" // customer sign-in code
-  | "cse"; // customer session
+  | "cse" // customer session
+  | "gc" // gift card
+  | "gce"; // gift card ledger entry
 
 export function newId(prefix: IdPrefix): string {
   return `${prefix}_${randomId()}`;

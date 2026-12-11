@@ -1,6 +1,6 @@
 import "server-only";
 
-import { and, asc, eq, gte, inArray, isNotNull, isNull, lt, or } from "drizzle-orm";
+import { and, asc, eq, gte, inArray, isNotNull, isNull, lt, ne, or } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { PAYMENT_PROVIDER_LABELS } from "@/lib/payment-labels";
 import { getSettings } from "@/lib/settings";
@@ -97,6 +97,11 @@ function summaryCsv(snapshot: ReportingSnapshot): string {
     [],
     ["Non-taxed reason", "Invoices", "Sales"],
     ...snapshot.tax.exemptReasons.map((r) => [r.reason, r.count, money(r.baseCents)]),
+    [],
+    ["Gift cards", ""],
+    ["Gift cards sold (not sales)", money(snapshot.giftCards.soldCents)],
+    ["Gift cards spent on invoices", money(snapshot.giftCards.redeemedCents)],
+    ["Gift card balances outstanding today", money(snapshot.giftCards.outstandingCents)],
     [],
     ["Payment method", "Gross", "Refunded", "Net", "Payments"],
     ...snapshot.paymentMethods.map((m) => [
@@ -254,17 +259,20 @@ async function paymentsCsv(window: ReportWindow): Promise<string> {
       status: schema.payments.status,
       amountCents: schema.payments.amountCents,
       invoiceNumber: schema.invoices.number,
+      giftCardId: schema.payments.giftCardId,
     })
     .from(schema.payments)
     .leftJoin(schema.invoices, eq(schema.payments.invoiceId, schema.invoices.id))
-    .where(receivedInWindow)
+    // Spending a gift card moves no money (it was received when the card was
+    // bought), so it stays out of a list whose sum is meant to be the net.
+    .where(and(receivedInWindow, ne(schema.payments.provider, "gift_card")))
     .orderBy(asc(schema.payments.createdAt));
 
   return csvRows([
     ["Date", "Invoice", "Method", "Type", "Status", "Amount"],
     ...rows.map((r) => [
       localDate(r.receivedAt ?? r.createdAt, settings.timezone),
-      r.invoiceNumber ? `INV-${r.invoiceNumber}` : "",
+      r.invoiceNumber ? `INV-${r.invoiceNumber}` : r.giftCardId ? "Gift card sale" : "",
       PAYMENT_PROVIDER_LABELS[r.provider] ?? r.provider,
       r.kind,
       r.status,

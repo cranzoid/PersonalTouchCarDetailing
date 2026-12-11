@@ -1,6 +1,7 @@
 import { db, schema } from "@/db";
 import type { WashOffer } from "@/lib/wash-offer";
 import { MEMBERSHIP_SETTINGS_DEFAULTS, type MembershipSettings } from "@/lib/memberships/config";
+import { GIFT_CARD_SETTINGS_DEFAULTS, type GiftCardSettings } from "@/lib/gift-cards/config";
 
 /**
  * Typed business settings over the key/value businessSettings table.
@@ -87,6 +88,8 @@ export type BusinessSettings = {
    * src/lib/memberships/config.ts, which fills any field a stored value lacks.
    */
   memberships: MembershipSettings;
+  /** Gift cards. Read through `giftCardSettings()` in src/lib/gift-cards/config.ts. */
+  giftCards: GiftCardSettings;
 };
 
 /**
@@ -205,6 +208,7 @@ export const SETTINGS_DEFAULTS: BusinessSettings = {
     flow: "code_first",
   },
   memberships: MEMBERSHIP_SETTINGS_DEFAULTS,
+  giftCards: GIFT_CARD_SETTINGS_DEFAULTS,
 };
 
 export async function getSettings(): Promise<BusinessSettings> {

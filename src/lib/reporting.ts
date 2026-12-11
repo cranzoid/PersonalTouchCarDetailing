@@ -13,6 +13,7 @@ import { db, schema } from "@/db";
 import type { Attribution } from "@/db/schema";
 import { getSettings } from "@/lib/settings";
 import { zonedToUtc } from "@/lib/tz";
+import { giftCardTotals, type GiftCardTotals } from "@/lib/gift-cards/totals";
 
 export const REPORT_DAY_OPTIONS = [7, 30, 90, 365] as const;
 
@@ -34,7 +35,18 @@ type PaymentLike = {
   kind: string;
   amountCents: number;
   status: string;
+  /**
+   * When given, "gift_card" rows are skipped: spending a gift card moves no
+   * money — it was received when the card was bought (DECISIONS #60) — so
+   * counting it again would report the same dollars twice.
+   */
+  provider?: string;
 };
+
+/** Spending a gift card, or crediting one back: not money in or out. */
+function movesNoMoney(row: { provider?: string }): boolean {
+  return row.provider === "gift_card";
+}
 
 export type RevenueSummary = {
   grossCents: number;
@@ -121,6 +133,8 @@ export type ReportingSnapshot = {
   tax: TaxSummary;
   discounts: DiscountSummary;
   paymentMethods: PaymentMethodTotal[];
+  /** Sold and spent in the window; outstanding as of now. Not sales — see giftCardTotals. */
+  giftCards: GiftCardTotals;
 };
 
 export type DiscountSummary = {
@@ -211,7 +225,7 @@ type MethodPaymentLike = PaymentLike & { provider: string };
 export function summarizePaymentMethods(rows: readonly MethodPaymentLike[]): PaymentMethodTotal[] {
   const byProvider = new Map<string, PaymentMethodTotal>();
   for (const row of rows) {
-    if (row.status !== "succeeded") continue;
+    if (row.status !== "succeeded" || movesNoMoney(row)) continue;
     const entry = byProvider.get(row.provider) ?? {
       provider: row.provider,
       grossCents: 0,
@@ -347,7 +361,7 @@ export function summarizeRevenue(rows: readonly PaymentLike[]): RevenueSummary {
   let paymentCount = 0;
   let refundCount = 0;
   for (const row of rows) {
-    if (row.status !== "succeeded") continue;
+    if (row.status !== "succeeded" || movesNoMoney(row)) continue;
     const amount = Math.max(0, row.amountCents);
     if (row.kind === "refund") {
       refundCents += amount;
@@ -969,5 +983,6 @@ export async function getReportingSnapshot(range: ReportRange, now = new Date())
     tax: summarizeTax(taxInvoiceRows),
     discounts: summarizeDiscounts(taxInvoiceRows),
     paymentMethods: summarizePaymentMethods(paymentRows),
+    giftCards: await giftCardTotals(window),
   };
 }

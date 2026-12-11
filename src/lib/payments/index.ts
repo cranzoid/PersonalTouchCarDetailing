@@ -13,6 +13,9 @@ export * from "./refund-reference";
 export { executeCardRefund, type CardRefundResult } from "./refunds";
 import { decodeHelcimRefundReference } from "./refund-reference";
 
+/** A gift card being spent or credited back: moves no money, only a card's balance. */
+export const GIFT_CARD_PROVIDER = "gift_card";
+
 /** Providers whose payments can be refunded to the card through Helcim's API. */
 export const CARD_PROVIDERS: ReadonlySet<string> = new Set(["helcim", "helcim_terminal"]);
 
@@ -36,6 +39,12 @@ type RefundLedgerEntry = {
 export function getRefundAvailability(entries: RefundLedgerEntry[], depositAppliedCents = 0): {
   cardRefundableCents: number;
   manualRefundableCents: number;
+  /**
+   * Paid from a gift card and not yet put back. It can only go back onto the
+   * card (DECISIONS #60), so it is kept out of the manual figure: a cash
+   * refund of gift-card money would be refunding the gift card.
+   */
+  giftCardRefundableCents: number;
   cardSources: Array<{ paymentId: string; transactionId: string; refundableCents: number }>;
 } {
   const succeededPayments = entries.filter((entry) => entry.kind === "payment" && entry.status === "succeeded");
@@ -43,9 +52,11 @@ export function getRefundAvailability(entries: RefundLedgerEntry[], depositAppli
     (entry) => entry.kind === "refund" && (entry.status === "pending" || entry.status === "succeeded"),
   );
   const isCardRefund = (entry: RefundLedgerEntry) => CARD_PROVIDERS.has(entry.provider);
+  const isGiftCard = (entry: RefundLedgerEntry) => entry.provider === GIFT_CARD_PROVIDER;
   const cardRefundedCents = reservedRefunds.filter(isCardRefund).reduce((sum, entry) => sum + entry.amountCents, 0);
+  const giftCardRefundedCents = reservedRefunds.filter(isGiftCard).reduce((sum, entry) => sum + entry.amountCents, 0);
   const manualRefundedCents = reservedRefunds
-    .filter((entry) => !isCardRefund(entry))
+    .filter((entry) => !isCardRefund(entry) && !isGiftCard(entry))
     .reduce((sum, entry) => sum + entry.amountCents, 0);
 
   const reservedBySource = new Map<string, number>();
@@ -74,12 +85,14 @@ export function getRefundAvailability(entries: RefundLedgerEntry[], depositAppli
   const manualPaidCents =
     Math.max(0, depositAppliedCents) +
     succeededPayments
-      .filter((entry) => !CARD_PROVIDERS.has(entry.provider))
+      .filter((entry) => !CARD_PROVIDERS.has(entry.provider) && !isGiftCard(entry))
       .reduce((sum, entry) => sum + entry.amountCents, 0);
+  const giftCardPaidCents = succeededPayments.filter(isGiftCard).reduce((sum, entry) => sum + entry.amountCents, 0);
 
   return {
     cardRefundableCents: Math.max(0, cardPaidCents - cardRefundedCents),
     manualRefundableCents: Math.max(0, manualPaidCents - manualRefundedCents),
+    giftCardRefundableCents: Math.max(0, giftCardPaidCents - giftCardRefundedCents),
     cardSources,
   };
 }

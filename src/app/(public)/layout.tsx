@@ -24,6 +24,7 @@ export const dynamic = "force-dynamic";
 const PRIMARY_NAV = [
   { href: "/services", label: "Services" },
   { href: "/winter", label: "Winter" },
+  { href: "/gift-cards", label: "Gift Cards" },
   { href: "/results", label: "Results" },
   { href: "/blog", label: "Blog" },
   { href: "/fleet", label: "Commercial" },
@@ -261,6 +262,7 @@ export default async function PublicLayout({ children }: { children: ReactNode }
                 <li><Link href="/book" className="transition-colors hover:text-accent-600">Book online</Link></li>
                 <li><Link href="/quote" className="transition-colors hover:text-accent-600">Request a quote</Link></li>
                 <li><Link href="/offers/ceramic-coating" className="transition-colors hover:text-accent-600">Ceramic coating offer</Link></li>
+                <li><Link href="/gift-cards" className="transition-colors hover:text-accent-600">Gift cards</Link></li>
                 <li><Link href="/gallery" className="transition-colors hover:text-accent-600">Photo gallery</Link></li>
                 <li><Link href="/portal" className="transition-colors hover:text-accent-600">Customer access</Link></li>
                 <li><Link href="/reviews" className="transition-colors hover:text-accent-600">Customer reviews</Link></li>

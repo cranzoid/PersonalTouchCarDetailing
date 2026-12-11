@@ -11,6 +11,7 @@ import { getPool } from "@/db";
 import { pruneExpiredRateLimits } from "@/lib/rate-limit";
 import { reconcileOpenCheckouts } from "@/lib/payments";
 import { runMembershipBilling } from "@/lib/memberships/billing";
+import { deliverDueGiftCards } from "@/lib/gift-cards/notify";
 
 const CRON_ADVISORY_LOCK = 7_214_031;
 
@@ -59,6 +60,9 @@ async function runTick(req: Request) {
     // settled with Helcim before billing looks at what is still owed.
     const checkouts = await runGuarded("checkouts", () => reconcileOpenCheckouts());
     const memberships = await runGuarded("memberships", () => runMembershipBilling());
+    // After checkouts: a gift card paid in an abandoned tab is settled above,
+    // then emailed here if its delivery day has come.
+    const giftCards = await runGuarded("gift cards", () => deliverDueGiftCards());
 
     return NextResponse.json({
       ok: true,
@@ -72,6 +76,7 @@ async function runTick(req: Request) {
       expiredRateLimitBuckets,
       checkouts,
       memberships,
+      giftCards,
     });
   } finally {
     await client.query("SELECT pg_advisory_unlock($1)", [CRON_ADVISORY_LOCK]).catch(() => undefined);

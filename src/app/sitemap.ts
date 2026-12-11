@@ -20,6 +20,7 @@ const PUBLIC_ROUTES = [
   "/services/ceramic-protection",
   "/offers/ceramic-coating",
   "/winter",
+  "/gift-cards",
   "/blog",
   "/book",
   "/quote",

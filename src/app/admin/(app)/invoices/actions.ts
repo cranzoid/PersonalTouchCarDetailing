@@ -47,6 +47,7 @@ import {
 import { fromHelcimAmount } from "@/lib/helcim/client";
 import { requestIp } from "@/lib/request-ip";
 import { createCustomerPortalToken } from "@/lib/portal";
+import { refundInvoiceToGiftCard } from "@/lib/gift-cards/ledger";
 
 export type ActionResult<T = object> =
   | ({ ok: true } & T)
@@ -1076,7 +1077,8 @@ export async function issueRefundAction(
         idempotencyKey: idempotencyKeySchema,
         // "card" returns money to the card through Helcim; the rest are
         // refunds staff hand over themselves and record here.
-        method: z.enum(["card", ...MANUAL_PAYMENT_METHODS]).default("cash"),
+        // "gift_card" puts money that came off a gift card back onto it.
+        method: z.enum(["card", "gift_card", ...MANUAL_PAYMENT_METHODS]).default("cash"),
       })
       .safeParse(raw);
     if (!parsed.success) return { ok: false, error: "A reason and amount are required" };
@@ -1129,6 +1131,18 @@ export async function issueRefundAction(
       }
 
       const availability = getRefundAvailability(payments, invoice.depositAppliedCents);
+      if (input.method === "gift_card") {
+        const credited = await refundInvoiceToGiftCard(tx, {
+          invoice,
+          amountCents: input.amountCents,
+          idempotencyKey: input.idempotencyKey,
+          staffId: staff.id,
+          reason: input.reason,
+          currency: settings.currency,
+        });
+        if (!credited.ok) return credited;
+        return { ok: true, status: "succeeded", route: "manual" };
+      }
       if (input.method === "card") {
         if (input.amountCents > availability.cardRefundableCents) {
           return {

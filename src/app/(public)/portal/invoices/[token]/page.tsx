@@ -7,6 +7,8 @@ import { formatCents } from "@/lib/money";
 import { getSettings } from "@/lib/settings";
 import { resolveInvoiceToken, summarizePayments, syncOverdueInvoices } from "@/lib/invoices";
 import { confirmInvoicePaymentAction, startInvoicePaymentAction } from "./actions";
+import { GiftCardPay } from "./gift-card-pay";
+import { isMembershipInvoice } from "@/lib/gift-cards/ledger";
 
 export const metadata = { title: "Your Invoice" };
 export const dynamic = "force-dynamic";
@@ -52,6 +54,8 @@ export default async function PortalInvoicePage({ params }: { params: Promise<{ 
   const cancelled = invoice.status === "cancelled";
   const refunded = invoice.status === "refunded";
   const paidInFull = invoice.status === "paid" || (invoice.status === "refunded" && summary.balanceCents <= 0);
+  // A gift card pays for services, never a membership (owners, 2026-12-11).
+  const giftCardAccepted = summary.balanceCents > 0 && invoice.status !== "draft" && !(await isMembershipInvoice(db(), invoice.id));
 
   return (
     <Container className="max-w-2xl py-10 sm:py-16">
@@ -151,6 +155,7 @@ export default async function PortalInvoicePage({ params }: { params: Promise<{ 
           <p className="mb-4 text-sm text-ink-300">
             Balance due: <strong className="text-white">{formatCents(summary.balanceCents, settings.currency)}</strong>
           </p>
+          {giftCardAccepted && <GiftCardPay token={token} />}
           <HelcimCheckoutButton
             label={`Pay ${formatCents(summary.balanceCents, settings.currency)} by card`}
             start={startInvoicePaymentAction.bind(null, token)}

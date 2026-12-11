@@ -20,6 +20,7 @@ import {
 import { isValidCheckoutHash } from "@/lib/helcim/verify";
 import { sendCheckoutFollowUps } from "@/lib/payments/follow-ups";
 import { applyPaidUpgrade } from "@/lib/memberships/settle";
+import { activateGiftCard } from "@/lib/gift-cards/activate";
 import type { CheckoutSubject } from "@/db/schema";
 
 /**
@@ -48,7 +49,8 @@ export type CheckoutKind =
   | "membership_charge"
   | "membership_upgrade"
   | "card_update"
-  | "terminal";
+  | "terminal"
+  | "gift_card";
 export type CheckoutChannel = "online" | "terminal" | "card_on_file";
 
 /** Helcim's sessions last 60 minutes; we stop offering one at 55. */
@@ -80,6 +82,8 @@ type PendingPayment = {
   customerId: string;
   invoiceId?: string;
   appointmentId?: string;
+  /** The gift card this money buys (no invoice: a gift card is not a sale). */
+  giftCardId?: string;
   kind: "payment" | "deposit";
   amountCents: number;
 };
@@ -132,6 +136,7 @@ export async function insertCheckout(
       id: newId("pay"),
       invoiceId: payment.invoiceId ?? null,
       appointmentId: payment.appointmentId ?? null,
+      giftCardId: payment.giftCardId ?? null,
       customerId: payment.customerId,
       provider,
       idempotencyKey: `checkout_${id}_${index}`,
@@ -229,7 +234,7 @@ function sameAllocations(
  * invoices, before a new one is allowed. Paid ones are finalized; unpaid ones
  * are left for the claim to reuse (same selection) or close (different one).
  */
-async function reconcileOverlappingInvoiceCheckouts(invoiceIds: string[]): Promise<void> {
+export async function reconcileOverlappingInvoiceCheckouts(invoiceIds: string[]): Promise<void> {
   if (invoiceIds.length === 0) return;
   const pending = await db()
     .selectDistinct({ checkoutId: schema.payments.checkoutId })
@@ -816,6 +821,10 @@ export async function finalizeCheckout(
   // (our own charge, a webhook, reconciliation) confirmed it.
   if (checkout.kind === "membership_upgrade" && subject.membershipId && subject.toPlanId) {
     await applyPaidUpgrade(tx, subject.membershipId, subject.toPlanId);
+  }
+  // A gift card holds its money from the moment it is paid for.
+  if (checkout.kind === "gift_card" && subject.giftCardId) {
+    await activateGiftCard(tx, subject.giftCardId, checkout.id, now);
   }
 
   await audit(tx, {

@@ -90,6 +90,11 @@ export const QUOTED_PAYMENT_METHODS = [
   /** Historical: Stripe online checkout, removed 2026-10-08. */
   "stripe",
   "cheque",
+  /**
+   * A gift card being spent (DECISIONS #60). Taxable, like a card: the card
+   * was sold with no tax, so the tax on what it buys is collected here.
+   */
+  "gift_card",
 ] as const;
 export type QuotedPaymentMethod = (typeof QUOTED_PAYMENT_METHODS)[number];
 
@@ -101,6 +106,7 @@ export const QUOTED_PAYMENT_METHOD_LABELS: Record<QuotedPaymentMethod, string> =
   helcim_terminal: "Card (Smart Terminal)",
   stripe: "Card online (Stripe)",
   cheque: "Cheque",
+  gift_card: "Gift card",
 };
 
 /**
@@ -126,6 +132,7 @@ export const PAYMENT_METHOD_TAXABLE: Record<QuotedPaymentMethod, boolean> = {
   helcim_terminal: true,
   stripe: true,
   cheque: true,
+  gift_card: true,
 };
 
 /** Whether an invoice document added tax, and (via quotedPaymentMethod) why. */

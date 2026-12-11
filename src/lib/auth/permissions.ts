@@ -43,6 +43,12 @@ export const PERMISSIONS = {
    * is part of taking the booking, under manage_bookings.
    */
   manage_memberships: ["owner", "manager"],
+  /**
+   * Gift cards: the full code, resending, adjusting or voiding a balance, and
+   * the sales settings. Looking a card up and spending it on an invoice is
+   * taking a payment, under record_payments.
+   */
+  manage_gift_cards: ["owner", "manager"],
   view_private_files: ["owner", "manager", "reception", "technician"],
   view_dashboard: ["owner", "manager", "reception", "technician", "accountant"],
 } as const satisfies Record<string, readonly StaffRole[]>;
