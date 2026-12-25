@@ -1997,3 +1997,30 @@ gift cards at `/gift-cards` and check a balance at `/gift-cards/balance`.
   settings (Admin → Gift cards → Settings, including closing sales) need
   `manage_gift_cards` (owner, manager).
 - Migration 0038, additive: two new tables and `payments.gift_card_id`.
+
+
+## 61. Winter gift code, and a coupon box on the booking page
+
+2026-12-25. A holiday email gives existing contacts 20% off a Crystal or Pro
+coating with the code `WINTERGIFT20`, booked by 2027-01-31.
+
+- **20% off the price the site shows now** (owner): Pro is already $100 off, and
+  the 20% comes off that sale price. Max and ceramic protection are not covered.
+- **Defined in `src/lib/promotions.ts`, not in settings.** The one settings slot
+  is running the first-detail ad offer. The code ends itself after January 31.
+- **Not shown to anyone without it.** Only the settings offer is sent to every
+  visitor; a typed or linked code is looked up on the server.
+- **The booking page now has a coupon box.** Links with `?offer=CODE` still
+  apply it for the customer.
+- **A booking keeps the offer it was made under.** Staff revisions check the code
+  against the date the booking was made, not today, for every offer.
+- It is one line, one saving: a 50% detailing bundle still applies to the
+  detailing line beside a discounted coating.
+- The $199 festive Crystal page is gone, as it undercut this. Its address
+  redirects to `/offers/ceramic-coating`. Old requests keep their lead topic.
+- No migration.
+- **Campaign imports** gained a fourth consent reason, "Booked or asked for a
+  quote in the last 6 months", refused for anything older, and an optional
+  `date` column so each contact carries their own date. An import no longer
+  overwrites consent already on file. The email footer now says why in words
+  true of everyone on the list.

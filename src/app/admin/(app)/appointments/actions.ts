@@ -641,7 +641,7 @@ export async function reviseAppointmentLinesAction(raw: unknown): Promise<Revise
      * which this customer now does, because of the very booking being revised.
      * Re-running it would strip the discount from every single revision.
      */
-    const promo = resolveActivePromotion(settings, appointment.promoCode);
+    const promo = resolveActivePromotion(settings, appointment.promoCode, appointment.createdAt.getTime());
     const pricing = await priceBooking({
       serviceIds: input.serviceIds,
       addonIds: input.addonIds,
@@ -839,7 +839,7 @@ export async function updateAppointmentVehicleAction(
         try {
           // Eligibility is deliberately not re-checked, for the same reason
           // reviseAppointmentLinesAction does not: see its note.
-          const promo = resolveActivePromotion(settings, appointment.promoCode);
+          const promo = resolveActivePromotion(settings, appointment.promoCode, appointment.createdAt.getTime());
           const pricing = await priceBooking({
             ...selection,
             vehicleCategory: newCategory,

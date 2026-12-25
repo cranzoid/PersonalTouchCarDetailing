@@ -17,7 +17,7 @@ import {
   isQuoteOnlyVehicleCategory,
   type VehicleCategory,
 } from "@/lib/types";
-import { getSlotsAction, submitBookingAction, type BookingResult } from "./actions";
+import { checkPromoCodeAction, getSlotsAction, submitBookingAction, type BookingResult } from "./actions";
 
 export type WizardService = {
   id: string;
@@ -128,7 +128,7 @@ export function BookingWizard({
   preselectSlug,
   maxBookingWindowDays,
   timezone,
-  promo = null,
+  promo: initialPromo = null,
   bundleOffers,
   offerFromUrl,
   preselectAddonSlug,
@@ -215,11 +215,55 @@ export function BookingWizard({
   // The visitor's claim: from this URL, or stored when they landed on an
   // earlier page from the same ad. localStorage is only readable after mount.
   const [claimedCode, setClaimedCode] = useState<string | undefined>(offerFromUrl);
+  // The offer being priced. Starts as the one the server resolved, and is
+  // replaced when the visitor holds or types a different code.
+  const [promo, setPromo] = useState<WizardPromo | null>(initialPromo);
   useEffect(() => {
     if (claimedCode) return;
     const stored = getStoredAttribution().offerCode;
-    if (stored) setClaimedCode(stored);
-  }, [claimedCode]);
+    if (!stored) return;
+    if (stored.trim().toUpperCase() === initialPromo?.code) {
+      setClaimedCode(stored);
+      return;
+    }
+    // A code from an earlier visit that is not the public offer. Unknown or
+    // ended codes are ignored: the visitor did not ask for anything just now.
+    let current = true;
+    checkPromoCodeAction(stored)
+      .then((res) => {
+        if (!current || !res.ok) return;
+        setPromo(res.promo);
+        setClaimedCode(res.promo.code);
+      })
+      .catch(() => {});
+    return () => {
+      current = false;
+    };
+  }, [claimedCode, initialPromo]);
+
+  const [couponInput, setCouponInput] = useState("");
+  const [couponChecking, setCouponChecking] = useState(false);
+  const [couponError, setCouponError] = useState<string | null>(null);
+  async function applyCoupon() {
+    if (couponChecking || !couponInput.trim()) return;
+    setCouponChecking(true);
+    setCouponError(null);
+    try {
+      const res = await checkPromoCodeAction(couponInput);
+      if (res.ok) {
+        setPromo(res.promo);
+        setClaimedCode(res.promo.code);
+        setOfferWithdrawn(false);
+        setCouponInput("");
+      } else {
+        setCouponError(res.error);
+      }
+    } catch {
+      setCouponError("Could not check that code. Please try again.");
+    } finally {
+      setCouponChecking(false);
+    }
+  }
 
   const service = services.find((s) => s.id === serviceId) ?? null;
   useEffect(() => {
@@ -957,7 +1001,7 @@ export function BookingWizard({
           )}
           {claimsOffer && serviceQualifies && (
             <p className="mt-3 rounded-xl border border-emerald-400/30 bg-emerald-950/25 px-3 py-2 text-xs font-medium text-emerald-200">
-              Your {promo!.percentOffBp / 100}% campaign offer is active. We always apply the better saving if a bundle offer also qualifies.
+              Code {promo!.code} applied: {promo!.percentOffBp / 100}% off. We always apply the better saving if a bundle offer also qualifies.
             </p>
           )}
           {bundleService && preview?.bundleApplied && (
@@ -1027,10 +1071,48 @@ export function BookingWizard({
                 <span>Estimated total</span>
                 <span className="text-accent-300">{formatCents(preview.total)}</span>
               </div>
+              <div className="pt-2">
+                <label htmlFor={`${idPrefix}-coupon`} className="block text-xs font-medium text-ink-300">
+                  Coupon code
+                </label>
+                <div className="mt-1 flex gap-2">
+                  <input
+                    id={`${idPrefix}-coupon`}
+                    value={couponInput}
+                    onChange={(e) => {
+                      setCouponInput(e.target.value);
+                      setCouponError(null);
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key !== "Enter") return;
+                      e.preventDefault();
+                      void applyCoupon();
+                    }}
+                    maxLength={64}
+                    autoComplete="off"
+                    autoCapitalize="characters"
+                    aria-invalid={!!couponError}
+                    aria-describedby={couponError ? `${idPrefix}-coupon-error` : undefined}
+                    className={`min-w-0 flex-1 rounded-xl border border-ink-700 bg-ink-950/50 px-3 py-2 text-sm uppercase text-white ${focusRing}`}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => void applyCoupon()}
+                    disabled={couponChecking || !couponInput.trim()}
+                    className={`rounded-xl border border-accent-500/50 px-4 py-2 text-sm font-semibold text-accent-300 disabled:opacity-50 ${focusRing}`}
+                  >
+                    {couponChecking ? "Checking…" : "Apply"}
+                  </button>
+                </div>
+                {couponError && (
+                  <p id={`${idPrefix}-coupon-error`} role="alert" className="mt-1 text-xs text-amber-200">
+                    {couponError}
+                  </p>
+                )}
+              </div>
               {claimsOffer && !serviceQualifies && (
                 <p className="rounded-xl border border-ink-700 bg-ink-950/50 p-3 text-xs text-ink-300">
-                  The {promo!.label} applies to our detailing packages, so it doesn&apos;t come off
-                  this service.
+                  Code {promo!.code} doesn&apos;t cover this service, so the regular price is shown.
                 </p>
               )}
               {offerWithdrawn && (

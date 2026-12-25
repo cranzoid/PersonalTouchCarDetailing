@@ -53,6 +53,7 @@ const CONSENT_BASES = [
   { value: "business_card", label: "They gave me their card or details in person" },
   { value: "verbal", label: "They said yes when I asked in person" },
   { value: "existing_customer", label: "Existing customer of the shop" },
+  { value: "inquiry", label: "Booked or asked for a quote in the last 6 months" },
 ] as const;
 
 const STATUS_LABELS: Record<string, string> = {

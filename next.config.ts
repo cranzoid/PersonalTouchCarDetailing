@@ -62,6 +62,13 @@ const nextConfig: NextConfig = {
         destination: "https://www.personaltouchcardetailing.ca/:path*",
         permanent: true,
       },
+      {
+        // The $199 Navratri & Diwali page, taken down 2026-12-25. Its QR code is
+        // still in WhatsApp and Facebook groups, so it lands on the live prices.
+        source: "/offers/festive-coating",
+        destination: "/offers/ceramic-coating",
+        permanent: false,
+      },
     ];
   },
   experimental: {

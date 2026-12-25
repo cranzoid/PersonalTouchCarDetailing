@@ -2,7 +2,7 @@ import { and, eq, gt, inArray, isNull, notInArray, or, sql } from "drizzle-orm";
 import { schema, type Db } from "@/db";
 import { percentCents } from "@/lib/money";
 import { localDateISO } from "@/lib/tz";
-import type { BusinessSettings } from "@/lib/settings";
+import type { BusinessSettings, Promotion } from "@/lib/settings";
 
 /**
  * Ad-driven promotion ("10% off your first detail").
@@ -19,6 +19,30 @@ export type ResolvedPromotion = {
   percentOffBp: number;
   firstTimeOnly: boolean;
   eligibleServiceIds: string[];
+};
+
+/**
+ * The 2026 holiday gift to people already on our books: 20% off the CURRENT
+ * price of a Crystal or Pro ceramic coating, booked by January 31.
+ *
+ * It lives here rather than in `settings.promotion` because that is a single
+ * slot and the first-detail ad offer is using it. The code goes out by email
+ * and can be typed into the booking page, but it is never put in front of
+ * other visitors: `activePromotion` does not return it, only a visitor who
+ * already holds the code gets it back from `resolveActivePromotion`.
+ *
+ * It ends by itself after `expiresOn`. To end it sooner, set `enabled: false`.
+ */
+export const WINTER_GIFT_PROMOTION: Promotion = {
+  enabled: true,
+  code: "WINTERGIFT20",
+  label: "Winter Gift - 20% off",
+  percentOffBp: 2000,
+  expiresOn: "2027-01-31",
+  // Thanks existing customers, so having been here before must not disqualify.
+  firstTimeOnly: false,
+  // Crystal and Pro only. Fixed ids from drizzle/0014, not names or prices.
+  eligibleServiceIds: ["svc_ceramiccoatingcrystal", "svc_ceramiccoatingpro"],
 };
 
 /** A priced line, narrowed to what the discount rules actually need. */
@@ -41,14 +65,21 @@ export function activePromotion(
   settings: Pick<BusinessSettings, "promotion" | "timezone">,
   nowMs: number = Date.now(),
 ): ResolvedPromotion | null {
-  const promo = settings.promotion;
+  return resolvePromotion(settings.promotion, settings.timezone, nowMs);
+}
+
+function resolvePromotion(
+  promo: Promotion | undefined,
+  timezone: string,
+  nowMs: number,
+): ResolvedPromotion | null {
   if (!promo?.enabled) return null;
   if (promo.percentOffBp <= 0) return null;
   if (promo.eligibleServiceIds.length === 0) return null;
 
   // Calendar comparison in the business timezone: "runs through Friday" is a
   // date statement, and both sides are YYYY-MM-DD so string order is date order.
-  if (promo.expiresOn && localDateISO(settings.timezone, 0, nowMs) > promo.expiresOn) return null;
+  if (promo.expiresOn && localDateISO(timezone, 0, nowMs) > promo.expiresOn) return null;
 
   return {
     code: promo.code.trim().toUpperCase(),
@@ -59,16 +90,26 @@ export function activePromotion(
   };
 }
 
-/** The active promotion, but only if this claimed code matches it. */
+/**
+ * The running offer this claimed code belongs to, if any: the one in settings,
+ * or a code we emailed out.
+ *
+ * `nowMs` is the moment the offer was taken up. Staff revising a booking pass
+ * the time it was MADE, so "book by January 31" still holds when a January
+ * booking has its vehicle size corrected in February.
+ */
 export function resolveActivePromotion(
   settings: Pick<BusinessSettings, "promotion" | "timezone">,
   claimedCode: string | undefined | null,
   nowMs: number = Date.now(),
 ): ResolvedPromotion | null {
-  const promo = activePromotion(settings, nowMs);
-  if (!promo) return null;
   const claim = claimedCode?.trim().toUpperCase();
-  return claim && claim === promo.code ? promo : null;
+  if (!claim) return null;
+  const running = [
+    activePromotion(settings, nowMs),
+    resolvePromotion(WINTER_GIFT_PROMOTION, settings.timezone, nowMs),
+  ];
+  return running.find((promo) => promo?.code === claim) ?? null;
 }
 
 /**

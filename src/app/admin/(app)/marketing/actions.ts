@@ -7,7 +7,7 @@ import { db, schema } from "@/db";
 import { audit } from "@/lib/audit";
 import { AuthError, requireStaff } from "@/lib/auth/session";
 import { newId } from "@/lib/id";
-import type { AudienceFilter } from "@/lib/marketing/audience";
+import { FOOTING_WINDOW_DAYS, type AudienceFilter } from "@/lib/marketing/audience";
 import { checkCampaignCompliance, emailComplianceFooter } from "@/lib/marketing/compliance";
 import { checkCampaignHtml, htmlToPlainText } from "@/lib/marketing/html-email";
 import { parseContactPaste } from "@/lib/marketing/import";
@@ -74,6 +74,7 @@ const updateCampaignInput = createCampaignInput.innerType().extend({
  *    did not say "no unsolicited messages" (implied consent, s.10(9)(b)).
  *  - `verbal`: they said yes when asked (express consent, recorded by staff).
  *  - `existing_customer`: an existing business relationship.
+ *  - `inquiry`: they booked or asked for a quote; good for six months only.
  * There is deliberately no "found it online" option — a scraped address is not
  * a consent basis and this screen will not pretend otherwise.
  */
@@ -81,12 +82,13 @@ const CONSENT_BASES = {
   business_card: "Gave us their card or details in person",
   verbal: "Said yes when we asked in person",
   existing_customer: "Existing customer of the shop",
+  inquiry: "Booked or asked for a quote in the last 6 months",
 } as const;
 
 const importContactsInput = z.object({
   campaignId: z.string().min(1),
   paste: z.string().min(1).max(200_000),
-  consentBasis: z.enum(["business_card", "verbal", "existing_customer"]),
+  consentBasis: z.enum(["business_card", "verbal", "existing_customer", "inquiry"]),
   /** Business-local YYYY-MM-DD the contact was actually met. */
   metOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
 });
@@ -338,12 +340,17 @@ export async function importContactsAction(raw: unknown): Promise<
       };
     }
 
-    const [year, month, day] = input.metOn.split("-").map(Number);
-    // Noon business-local, the same convention as expense dates: a calendar day
-    // that cannot drift into its neighbour when read back in another zone.
-    const consentAt = new Date(Date.UTC(year, month - 1, day, 12, 0));
-    if (consentAt.getTime() > Date.now() + 24 * 60 * 60 * 1000) {
-      return { ok: false, error: "The date you met these contacts cannot be in the future." };
+    // Noon, the same convention as expense dates: a calendar day that cannot
+    // drift into its neighbour when read back in another zone. A row's own date
+    // column wins over the one date given for the whole paste.
+    const consentDate = (contact: { metOn?: string }) => new Date(`${contact.metOn ?? input.metOn}T12:00:00Z`);
+    const dates = contacts.map((contact) => consentDate(contact).getTime());
+    if (dates.some((at) => !Number.isFinite(at) || at > Date.now() + 24 * 60 * 60 * 1000)) {
+      return { ok: false, error: "The date you met these contacts must be a real date, not in the future." };
+    }
+    const inquiryFloor = Date.now() - FOOTING_WINDOW_DAYS.inquiry * 24 * 60 * 60 * 1000;
+    if (input.consentBasis === "inquiry" && dates.some((at) => at < inquiryFloor)) {
+      return { ok: false, error: "Some of these bookings or quote requests are over 6 months old, which is too old to message." };
     }
 
     const outcome = await db().transaction(async (tx) => {
@@ -367,7 +374,7 @@ export async function importContactsAction(raw: unknown): Promise<
 
         const consentPatch = {
           marketingConsent: true,
-          marketingConsentAt: consentAt,
+          marketingConsentAt: consentDate(contact),
           marketingConsentSource: input.consentBasis,
           updatedAt: new Date(),
         };
@@ -390,7 +397,12 @@ export async function importContactsAction(raw: unknown): Promise<
               .limit(1);
 
         if (customer) {
-          await tx.update(schema.customers).set(consentPatch).where(eq(schema.customers.id, customer.id));
+          // Consent already on file is left alone: overwriting it would swap a
+          // stronger record, or an earlier date, for this paste's.
+          await tx
+            .update(schema.customers)
+            .set(consentPatch)
+            .where(and(eq(schema.customers.id, customer.id), eq(schema.customers.marketingConsent, false)));
           matched += 1;
           candidates.push({
             customerId: customer.id,
@@ -416,11 +428,14 @@ export async function importContactsAction(raw: unknown): Promise<
         if (lead) {
           await tx
             .update(schema.leads)
-            .set({
-              ...consentPatch,
-              companyName: contact.companyName || undefined,
-            })
-            .where(eq(schema.leads.id, lead.id));
+            .set(consentPatch)
+            .where(and(eq(schema.leads.id, lead.id), eq(schema.leads.marketingConsent, false)));
+          if (contact.companyName) {
+            await tx
+              .update(schema.leads)
+              .set({ companyName: contact.companyName })
+              .where(eq(schema.leads.id, lead.id));
+          }
           matched += 1;
           candidates.push({
             leadId: lead.id,
@@ -442,7 +457,7 @@ export async function importContactsAction(raw: unknown): Promise<
           kind: "fleet",
           status: "new",
           attribution: { source: "fleet", manualSource: `outreach:${input.consentBasis}` },
-          notes: `Added from ${campaign.name} — ${CONSENT_BASES[input.consentBasis]}, ${input.metOn}.`,
+          notes: `Added from ${campaign.name} — ${CONSENT_BASES[input.consentBasis]}, ${contact.metOn ?? input.metOn}.`,
           ...consentPatch,
         });
         created += 1;

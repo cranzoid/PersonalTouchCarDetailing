@@ -4,7 +4,7 @@ import { and, asc, desc, eq } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { StatusBadge } from "@/components/admin";
 import { requirePageStaff } from "@/lib/auth/page";
-import { isFirstTimeDetailCustomer } from "@/lib/promotions";
+import { isFirstTimeDetailCustomer, WINTER_GIFT_PROMOTION } from "@/lib/promotions";
 import { getSettings } from "@/lib/settings";
 import { formatClaimCode } from "@/lib/wash-offer";
 import { LeadStatusSelect } from "../status-select";
@@ -30,7 +30,10 @@ export default async function LeadDetailPage({ params }: { params: Promise<{ id:
   const assigned = lead.assignedStaffId ? staff.find((user) => user.id === lead.assignedStaffId) : undefined;
   // Resolved here rather than exposed as a public endpoint: "is this address
   // one of your customers?" is only ever answered to signed-in staff.
-  const offerEligible = lead.attribution?.promo
+  const offerEligible = lead.attribution?.promo?.code === WINTER_GIFT_PROMOTION.code
+    // The winter gift is for existing customers, so there is nothing to check.
+    ? true
+    : lead.attribution?.promo
     ? await isFirstTimeDetailCustomer(
         db(),
         { email: lead.email, phone: lead.phone },

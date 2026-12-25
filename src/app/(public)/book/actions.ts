@@ -62,6 +62,39 @@ export type SlotsResult =
   | { ok: true; slots: { startMs: number; label: string }[]; totalCents: number; durationMin: number }
   | { ok: false; error: string };
 
+export type PromoCodeResult =
+  | {
+      ok: true;
+      promo: { code: string; label: string; percentOffBp: number; eligibleServiceIds: string[] };
+    }
+  | { ok: false; error: string };
+
+/**
+ * Looks up a coupon code the customer typed. Advisory, like every price in the
+ * wizard: submitBookingAction resolves the code again from scratch.
+ */
+export async function checkPromoCodeAction(raw: unknown): Promise<PromoCodeResult> {
+  const rate = await consumeRateLimit("booking-promo-code", { limit: 20, windowMs: 10 * 60_000 });
+  if (!rate.allowed) return { ok: false, error: "Too many tries. Please wait a few minutes." };
+  const parsed = z.string().trim().min(1).max(64).safeParse(raw);
+  if (!parsed.success) return { ok: false, error: "Enter your coupon code." };
+  try {
+    const promo = resolveActivePromotion(await getSettings(), parsed.data);
+    if (!promo) return { ok: false, error: "We don't recognise that code, or it has ended." };
+    return {
+      ok: true,
+      promo: {
+        code: promo.code,
+        label: promo.label,
+        percentOffBp: promo.percentOffBp,
+        eligibleServiceIds: promo.eligibleServiceIds,
+      },
+    };
+  } catch {
+    return { ok: false, error: "Could not check that code. Please try again." };
+  }
+}
+
 export async function getSlotsAction(raw: unknown): Promise<SlotsResult> {
   const rate = await consumeRateLimit("booking-slots", { limit: 60, windowMs: 5 * 60_000 });
   if (!rate.allowed) return { ok: false, error: "Too many availability requests. Please wait a moment." };
@@ -190,6 +223,7 @@ export async function submitBookingAction(raw: unknown): Promise<BookingResult> 
     // eligible services and the resulting cents all come from settings.
     const claimed = input.promoCode ?? input.attribution?.offerCode;
     let promo = resolveActivePromotion(settings, claimed);
+    const codeEnded = !!input.promoCode && !promo;
     if (promo?.firstTimeOnly && !(await isFirstTimeDetailCustomer(db(), input.customer, promo.eligibleServiceIds))) {
       promo = null;
     }
@@ -225,7 +259,9 @@ export async function submitBookingAction(raw: unknown): Promise<BookingResult> 
         ok: false,
         kind: "offer_changed",
         error:
-          pricing.discountCents === 0
+          pricing.discountCents === 0 && codeEnded
+            ? "That coupon code has ended. Please review the updated total."
+            : pricing.discountCents === 0
             ? washOfferMismatchReason(input, offer, claimLookup, washOffer !== null)
             : "The offer changed while you were booking. Please review the updated total.",
         totals: {

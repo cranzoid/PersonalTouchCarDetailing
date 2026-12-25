@@ -14,6 +14,8 @@ export type ParsedContact = {
   companyName: string;
   phone: string;
   email: string;
+  /** YYYY-MM-DD from a "date" column, when the paste has one. */
+  metOn?: string;
 };
 
 export type ParsedContactError = { line: number; text: string; problem: string };
@@ -23,7 +25,7 @@ export type ContactPasteResult = {
   errors: ParsedContactError[];
 };
 
-type ColumnKey = "firstName" | "lastName" | "companyName" | "phone" | "email";
+type ColumnKey = "firstName" | "lastName" | "companyName" | "phone" | "email" | "metOn";
 
 const HEADER_ALIASES: Record<string, ColumnKey> = {
   "first name": "firstName",
@@ -49,6 +51,7 @@ const HEADER_ALIASES: Record<string, ColumnKey> = {
   email: "email",
   "email address": "email",
   "e-mail": "email",
+  date: "metOn",
 };
 
 /** Order assumed when the paste has no header row. */
@@ -73,6 +76,12 @@ const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 function looksLikePhone(value: string): boolean {
   const digits = value.replace(/\D/g, "");
   return digits.length >= 10 && digits.length <= 15;
+}
+
+function isCalendarDate(value: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const parsed = new Date(`${value}T12:00:00Z`);
+  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
 }
 
 export function parseContactPaste(raw: string): ContactPasteResult {
@@ -108,7 +117,8 @@ export function parseContactPaste(raw: string): ContactPasteResult {
     cells.forEach((cell, index) => {
       const key = columns[index];
       if (!key || cell.length === 0) return;
-      contact[key] = contact[key].length > 0 ? `${contact[key]} ${cell}` : cell;
+      const existing = contact[key];
+      contact[key] = existing ? `${existing} ${cell}` : cell;
     });
 
     // Drop values that landed in the wrong column before trying to rescue
@@ -130,6 +140,13 @@ export function parseContactPaste(raw: string): ContactPasteResult {
     }
     if (contact.firstName === contact.email || contact.firstName === contact.phone) {
       contact.firstName = "";
+    }
+
+    // Consent is recorded against this date, so a mistyped one is an error, not
+    // something to swap for a guess.
+    if (contact.metOn !== undefined && !isCalendarDate(contact.metOn)) {
+      errors.push({ line: i + 1, text: line.trim(), problem: "The date must be a real day written as YYYY-MM-DD" });
+      continue;
     }
 
     if (!contact.phone && !contact.email) {

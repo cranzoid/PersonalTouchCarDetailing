@@ -20,7 +20,7 @@ export function emailComplianceFooter(
   >,
   unsubscribeLink: string,
   /** Why this person is hearing from us — CASL wants the basis to be honest. */
-  reason = "You are receiving this because we met and exchanged contact details.",
+  reason = "You are receiving this because you have booked, been in touch or shared your contact details with us.",
 ): string {
   const address = [
     settings.addressLine1,

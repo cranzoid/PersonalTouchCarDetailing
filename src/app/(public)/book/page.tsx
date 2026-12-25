@@ -2,7 +2,7 @@ import { asc, eq } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { Container, SectionHeading } from "@/components/ui";
 import { getSettings } from "@/lib/settings";
-import { activePromotion } from "@/lib/promotions";
+import { activePromotion, resolveActivePromotion } from "@/lib/promotions";
 import { activeWashOffer, formatClaimCode } from "@/lib/wash-offer";
 import { lookupClaim } from "@/lib/wash-offer-claims";
 import { formatInZone } from "@/lib/tz";
@@ -78,7 +78,9 @@ export default async function BookPage({
   // would refuse to honour. The wizard decides whether this visitor *claims*
   // it — from the URL, or from a code stored when they landed on an earlier
   // page — but the percentage and eligible services always come from here.
-  const promo = activePromotion(settings);
+  // A code in the link wins over the public offer, which is how an emailed code
+  // arrives already applied.
+  const promo = resolveActivePromotion(settings, offer) ?? activePromotion(settings);
 
   const services = await db()
     .select()

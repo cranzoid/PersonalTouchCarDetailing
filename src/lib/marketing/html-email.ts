@@ -45,14 +45,14 @@ export function emailComplianceFooterHtml(
   const contact = [settings.phone, settings.email].filter(Boolean).join(" &middot; ");
   const cell = "font-family:Arial,Helvetica,sans-serif;font-size:12px;line-height:18px;color:#5A6B7D;";
   return [
-    '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"',
-    ' style="margin-top:24px;border-top:1px solid #DCE4EC;"><tr><td style="padding-top:16px;',
+    '<table role="presentation" align="center" width="100%" cellpadding="0" cellspacing="0" border="0"',
+    ' style="max-width:600px;margin:24px auto 0;border-top:1px solid #DCE4EC;"><tr><td style="padding:16px 16px 24px;',
     cell,
     '">',
     `<div style="font-weight:bold;color:#0B2A4A;">${escapeHtml(settings.businessName)}</div>`,
     address ? `<div>${escapeHtml(address)}</div>` : "",
     contact ? `<div>${contact}</div>` : "",
-    '<div style="margin-top:10px;">You are receiving this because you have booked with us.</div>',
+    '<div style="margin-top:10px;">You are receiving this because you have booked, been in touch or shared your contact details with us.</div>',
     `<div style="margin-top:6px;"><a href="${escapeHtml(unsubscribeLink)}" style="color:#5A6B7D;">Unsubscribe</a></div>`,
     "</td></tr></table>",
   ].join("");

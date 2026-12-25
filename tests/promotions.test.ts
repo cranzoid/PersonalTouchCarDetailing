@@ -166,3 +166,36 @@ describe("allocateDiscount", () => {
     }
   });
 });
+
+describe("winter gift code", () => {
+  const JAN = Date.parse("2027-01-15T15:00:00Z");
+
+  it("resolves beside the settings offer, whatever case it is typed in", () => {
+    expect(resolveActivePromotion(settings(), " wintergift20 ", JAN)).toMatchObject({
+      code: "WINTERGIFT20",
+      percentOffBp: 2000,
+      firstTimeOnly: false,
+    });
+    expect(resolveActivePromotion(settings(), "FIRST10AUG26", JAN)?.code).toBe("FIRST10AUG26");
+    expect(resolveActivePromotion(settings({ enabled: false }), "WINTERGIFT20", JAN)).not.toBeNull();
+  });
+
+  it("is never offered to someone who does not hold the code", () => {
+    expect(activePromotion(settings({ enabled: false }), JAN)).toBeNull();
+    expect(activePromotion(settings(), JAN)?.code).toBe("FIRST10AUG26");
+  });
+
+  it("runs through January 31 in Hamilton, then stops", () => {
+    expect(resolveActivePromotion(settings(), "WINTERGIFT20", Date.parse("2027-02-01T04:59:00Z"))).not.toBeNull();
+    expect(resolveActivePromotion(settings(), "WINTERGIFT20", Date.parse("2027-02-01T05:01:00Z"))).toBeNull();
+  });
+
+  it("takes 20% off Crystal and Pro, and nothing off Max", () => {
+    const promo = resolveActivePromotion(settings(), "WINTERGIFT20", JAN)!;
+    const off = (serviceId: string, priceCents: number) =>
+      promotionDiscountCents(eligibleBaseCents([{ serviceId, priceCents }], promo.eligibleServiceIds), promo.percentOffBp);
+    expect(off("svc_ceramiccoatingcrystal", 39_900)).toBe(7_980);
+    expect(off("svc_ceramiccoatingpro", 89_900)).toBe(17_980);
+    expect(off("svc_ceramiccoatingmax", 124_900)).toBe(0);
+  });
+});
